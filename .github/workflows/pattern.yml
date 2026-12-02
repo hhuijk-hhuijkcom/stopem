@@ -31,6 +31,12 @@ jobs:
         with:
           node-version: "24"
 
+      # DepotLicenseGate / GetPipeClient 等规则要反汇编（.pdata 片段链 + call 扫描），
+      # capstone 缺失时 direct_callees 只会返回空 → 规则 FAIL → block-on-failure
+      # 整批不发布，所以这里必须装。
+      - name: Install resolver deps
+        run: python3 -m pip install --disable-pip-version-check capstone
+
       - name: Fetch client binaries
         id: fetch
         run: |
