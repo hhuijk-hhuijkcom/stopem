@@ -180,5 +180,21 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pattern/ ipc/ README.md
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
+            exit 0
+          fi
           git commit -m "Update Steam rule patterns (stable $(ver stable), beta $(ver beta))"
-          git push
+          BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          # 远端可能被手动提交或其他任务推进（网页端删文件、本地脚本推送等），
+          # 直接 push 会被 non-fast-forward 拒绝导致整批发布失败。
+          # 被拒时先 rebase 到远端最新再重试。
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:$BRANCH"; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); rebasing onto origin/$BRANCH"
+            git pull --rebase --autostash origin "$BRANCH" || exit 1
+          done
+          echo "push failed after 3 attempts"
+          exit 1
