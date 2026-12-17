@@ -1,4 +1,5 @@
 import importlib.util
+import struct
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,6 +42,7 @@ def mkctx(entries=(), callees=None, callers=None, refs=None,
         ff15_refs=lambda slots: extra.get("ff15", {}),
         prefix_index=lambda n: extra.get("prefix", {}),
         func_of=lambda f: f,
+        pdata_root=lambda f: extra.get("roots", {}).get(f, f),
     )
     return ns
 
@@ -69,6 +71,31 @@ class TestHelpers(unittest.TestCase):
         v, e = rp._max_unique([(1, 5), (2, 5)], "x")
         self.assertIsNone(v)
         self.assertIn("tie x", e)
+
+
+class TestPdataChain(unittest.TestCase):
+    """链式 unwind 记录解析：标志位在高 5 位，链式记录排在 unwind code 之后。"""
+
+    def test_chaininfo_flag_and_offset(self):
+        img = SimpleNamespace(
+            buf=bytearray(0x4000),
+            exc_rva=0x1000,
+            exc_sz=24,
+            rva2off=lambda rva: rva,
+        )
+        # 片段 0x3000 的 UNWIND_INFO：版本 1 + CHAININFO(0x4) => 0x21，2 条 code
+        uo = 0x2000
+        img.buf[uo] = 0x21
+        img.buf[uo + 2] = 2
+        # 2 条 code 占 4 字节，链式记录在 +8，父记录为序言片段 [0x2FF0, 0x3000)
+        struct.pack_into("<III", img.buf, uo + 8, 0x2FF0, 0x3000, 0x2200)
+        img.buf[0x2200] = 0x01  # 父片段 flags=0（非链式）
+        struct.pack_into("<III", img.buf, 0x1000, 0x2FF0, 0x3000, 0x2200)
+        struct.pack_into("<III", img.buf, 0x100C, 0x3000, 0x3010, uo)
+
+        rec = rp.Ctx._load_pdata_records(SimpleNamespace(img=img))
+        self.assertEqual(rec[0x2FF0][1], rp.INVALID_CHAIN)
+        self.assertEqual(rec[0x3000][1], 0x2FF0)
 
 
 class TestFnvPins(unittest.TestCase):
@@ -276,6 +303,15 @@ class TestSteamUiPickers(unittest.TestCase):
                     rstrings={0xD002: list(rp.COLDWANT)},
                     callees={0xD002: {0xD003}}, sizes={0xD001: 0x16})
         self.assertEqual(rp.p2_runframe(ctx, 0xD003), (0xD001, None))
+
+    def test_runframe_chained_fragment_root(self):
+        # prev 只是链式片段（序言被单独拆出），要回到链根函数入口，
+        # 否则 detour 打在序言中间切断序言导致崩溃
+        ctx = mkctx(entries=[0xD000, 0xD009, 0xD00C],
+                    rstrings={0xD00C: list(rp.COLDWANT)},
+                    callees={0xD00C: {0xD003}}, sizes={0xD009: 0x1B},
+                    roots={0xD009: 0xD000})
+        self.assertEqual(rp.p2_runframe(ctx, 0xD003), (0xD000, None))
 
     def test_shouldshow(self):
         F, B, T1, T2, S = 0xE010, 0xE020, 0xE011, 0xE012, 0xE013

@@ -188,7 +188,11 @@ def p2_runframe(ctx, appid):
     prev = ctx.entries[i - 1]
     if ctx.func_size(prev) > 0x20:
         return None, f"RunFrame prev too big {prev:#x}"
-    return prev, None
+    # prev 可能只是被编译器拆出来的链式片段（新版把序言单独拆成一段，
+    # 该片段只有 9 字节且不完整），要顺着链回到函数真正入口；
+    # 否则 detour 会打在序言中间，切断序言导致崩溃。
+    root = ctx.pdata_root(prev) if hasattr(ctx, "pdata_root") else None
+    return (root if root is not None else prev), None
 
 
 def p2_rf32(ctx, F):
@@ -519,11 +523,18 @@ class Ctx:
             unwind_rva = unwind & 0x7FFFFFFF
             if unwind_rva and (unwind & 0x80000000) == 0:
                 uo = self.img.rva2off(unwind_rva)
-                if uo is not None and uo + 4 <= len(buf) and buf[uo] & 0x4:
-                    # 链式记录跟在 UNWIND_INFO 头后面，按 4 字节对齐
-                    co = (uo + 4 + 3) & ~3
-                    if co + 12 <= len(buf):
-                        parent = struct.unpack_from("<I", buf, co)[0]
+                if uo is not None and uo + 4 <= len(buf):
+                    # UNWIND_INFO 头首字节：低 3 位是版本，高 5 位是标志，
+                    # UNW_FLAG_CHAININFO(0x4) 在高位，必须右移 3 位再判，
+                    # 直接 & 0x4 恒为 0（会把链式片段误当成独立函数）。
+                    flags = buf[uo] >> 3
+                    if flags & 0x4:
+                        # 链式记录排在 unwind code 数组（CountOfCodes 个 2 字节项）
+                        # 之后，按 4 字节对齐；不能直接接在 4 字节头后面。
+                        cnt = buf[uo + 2]
+                        co = (uo + 4 + cnt * 2 + 3) & ~3
+                        if co + 12 <= len(buf):
+                            parent = struct.unpack_from("<I", buf, co)[0]
             out[begin] = (end, parent)
         return out
 
