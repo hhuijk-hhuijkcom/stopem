@@ -8,6 +8,7 @@ The version number is the client build's Unix timestamp; the Updated column show
 
 | Version | Channel | Updated (UTC) | steamclient64.dll | SteamUI.dll | IPC |
 | --- | --- | --- | --- | --- | --- |
+| 1797787341 | Beta | 2026-12-20 17:22:21 UTC | [39df488f4ce2](pattern/steamclient/39df488f4ce22a437be38435d1970ee0d37867d025c05ab1bd5ca7d383297a8a.toml) | [aa0a76265f06](pattern/steamui/aa0a76265f06910c5313f3eb01e96e73046344e594cdf8f3a15bbdd89cc8f92e.toml) | [39df488f4ce2](ipc/steamclient/39df488f4ce22a437be38435d1970ee0d37867d025c05ab1bd5ca7d383297a8a.toml) |
 | 1797451042 | Beta | 2026-12-16 19:57:22 UTC | [ab7eded105e9](pattern/steamclient/ab7eded105e9c88bcd7a45fb34fc52a339ac99142725c53265ae98bf49f4d6b5.toml) | [b14ff6e7b5b2](pattern/steamui/b14ff6e7b5b28e64c18cbbd71a8e23cdbf0c6cf9fd4b35f5e1cdd792e3c9af21.toml) | [ab7eded105e9](ipc/steamclient/ab7eded105e9c88bcd7a45fb34fc52a339ac99142725c53265ae98bf49f4d6b5.toml) |
 
 Pipeline docs: [docs/pipeline.md](docs/pipeline.md).
